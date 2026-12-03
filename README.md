@@ -80,7 +80,8 @@ The default configuration is installed at `/usr/lib/uupd/config.json`. To overri
             "binary-path": "/usr/bin/fwupdmgr"
         },
         "system": {
-            "disable": false
+            "disable": false,
+            "notify-staged": false
         }
     }
 }

@@ -135,3 +135,34 @@ func TestNotifyStagedDefaultAndEnv(t *testing.T) {
 		t.Fatal("UUPD_NOTIFY_STAGED did not enable the staged update notification")
 	}
 }
+
+func TestNotifyStagedFromConfigFile(t *testing.T) {
+	newConfig := `{
+		"modules": {
+			"distrobox": {
+				"disable": true
+			},
+			"system": {
+				"notify-staged": true
+			}
+		}
+	}
+	`
+
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(newConfig), 0644); err != nil {
+		t.Fatalf("unable to write file: %s, %v", path, err)
+	}
+
+	if err := config.InitConfig(path); err != nil {
+		t.Fatalf("unable to init config: %v", err)
+	}
+
+	conf := config.Get()
+	if !conf.Modules.System.NotifyStaged {
+		t.Fatal("notify-staged from the config file was not applied")
+	}
+	if !conf.Modules.Distrobox.Disable {
+		t.Fatal("unrelated config file values were lost")
+	}
+}
