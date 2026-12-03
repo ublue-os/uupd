@@ -96,6 +96,7 @@ The default configuration is installed at `/usr/lib/uupd/config.json`. To overri
 - `fwupd.disable`: disable the fwupd firmware notification module (`true` by default)
 - `fwupd.binary-path`: path to the `fwupdmgr` binary (default `/usr/bin/fwupdmgr`)
 - `system.disable`: disable system update (bootc/rpm-ostree) module
+- `system.notify-staged`: notify logged-in users once when uupd has staged a system update that needs a reboot (`false` by default, can also be set with `UUPD_NOTIFY_STAGED=true`)
 
 > **Note**
 > The `fwupd` module only checks for available firmware updates and notifies you

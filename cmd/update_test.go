@@ -158,6 +158,8 @@ type fakeSystemDriver struct {
 	stagedResult bool
 	stagedErr    error
 	stagedCalls  int
+	stagedID     string
+	stagedIDErr  error
 }
 
 func (driver *fakeSystemDriver) Steps() int {
@@ -176,6 +178,10 @@ func (driver *fakeSystemDriver) Check() (bool, error) {
 func (driver *fakeSystemDriver) Staged() (bool, error) {
 	driver.stagedCalls++
 	return driver.stagedResult, driver.stagedErr
+}
+
+func (driver *fakeSystemDriver) StagedID() (string, error) {
+	return driver.stagedID, driver.stagedIDErr
 }
 
 func (driver *fakeSystemDriver) Update(*percent.Incrementer) (*[]generic.CommandOutput, error) {
@@ -268,5 +274,31 @@ func TestPlanSystemModuleForceSkipsCheck(t *testing.T) {
 	}
 	if driver.checkCalls != 0 {
 		t.Fatalf("Expected --force to skip the update check, got %d calls", driver.checkCalls)
+	}
+}
+
+func TestNewlyStaged(t *testing.T) {
+	tests := []struct {
+		name   string
+		before string
+		after  string
+		err    error
+		want   bool
+	}{
+		{"nothing staged", "", "", nil, false},
+		{"staged by this run", "", "sha256:new", nil, true},
+		{"replaced by this run", "sha256:old", "sha256:new", nil, true},
+		{"already staged before this run", "sha256:old", "sha256:old", nil, false},
+		{"no longer staged", "sha256:old", "", nil, false},
+		{"check failed", "", "sha256:new", errors.New("status failed"), false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			driver := &fakeSystemDriver{stagedID: test.after, stagedIDErr: test.err}
+			if got := newlyStaged(driver, test.before); got != test.want {
+				t.Fatalf("Expected %v, got %v", test.want, got)
+			}
+		})
 	}
 }

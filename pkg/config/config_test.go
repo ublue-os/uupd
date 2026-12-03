@@ -118,3 +118,20 @@ func TestConfigInvalidConfigPath(t *testing.T) {
 		t.Fatalf("bad config file path went through")
 	}
 }
+
+func TestNotifyStagedDefaultAndEnv(t *testing.T) {
+	if err := config.InitConfig(config.DEFAULT_PATH); err != nil {
+		t.Fatalf("unable to init config: %v", err)
+	}
+	if config.Get().Modules.System.NotifyStaged {
+		t.Fatal("staged update notification must be disabled by default")
+	}
+
+	t.Setenv("UUPD_NOTIFY_STAGED", "true")
+	if err := config.InitConfig(config.DEFAULT_PATH); err != nil {
+		t.Fatalf("unable to init config: %v", err)
+	}
+	if !config.Get().Modules.System.NotifyStaged {
+		t.Fatal("UUPD_NOTIFY_STAGED did not enable the staged update notification")
+	}
+}

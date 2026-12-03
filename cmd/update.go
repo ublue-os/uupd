@@ -111,6 +111,17 @@ func planSystemModule(
 	return run, updateAvailable
 }
 
+// newlyStaged reports whether the staged deployment is a different one than stagedBefore.
+// Deployments staged before this run (manual upgrades, rebases, layering) don't count.
+func newlyStaged(driver system.SystemUpdateDriver, stagedBefore string) bool {
+	staged, err := driver.StagedID()
+	if err != nil {
+		slog.Warn("Failed checking for staged deployment after update", slog.Any("error", err))
+		return false
+	}
+	return staged != "" && staged != stagedBefore
+}
+
 func Update(cmd *cobra.Command, args []string) error {
 	conf := config.Get()
 	modules := conf.Modules
@@ -287,6 +298,17 @@ func Update(cmd *cobra.Command, args []string) error {
 		slog.Warn(OUTDATED_WARNING)
 	}
 
+	// No need to ask for a reboot if we are going to reboot anyway
+	notifyStaged := modules.System.NotifyStaged && mainSystemDriverConfig.Enabled && !applySystem
+	stagedBefore := ""
+	if notifyStaged {
+		stagedBefore, err = mainSystemDriver.StagedID()
+		if err != nil {
+			slog.Warn("Failed checking for staged deployment before update, not sending a notification", slog.Any("error", err))
+			notifyStaged = false
+		}
+	}
+
 	if mainSystemDriverConfig.Enabled {
 		slog.Debug(fmt.Sprintf("%s module", mainSystemDriverConfig.Title), slog.String("module", strings.ToLower(mainSystemDriverConfig.Title)), slog.Any("module_configuration", mainSystemDriverConfig))
 		tracker.ReportStatusChange(mainSystemDriverConfig.Title, mainSystemDriverConfig.Description)
@@ -338,6 +360,17 @@ func Update(cmd *cobra.Command, args []string) error {
 		message := fmt.Sprintf("Casks need sudo and were skipped. Run in a terminal: brew upgrade --cask %s", strings.Join(manual, " "))
 		slog.Warn("Some updates need manual action", slog.Any("packages", manual), slog.String("hint", message))
 		_ = session.Notify(users, "Some Updates Need Manual Action", message, "normal")
+	}
+
+	// Sent after all modules are done, so that nobody reboots in the middle of an update
+	if notifyStaged && newlyStaged(mainSystemDriver, stagedBefore) {
+		// Users may have logged in while the update was running
+		if currentUsers, err := session.ListUsers(); err != nil {
+			slog.Warn("Failed to list users for the staged update notification", slog.Any("error", err))
+		} else {
+			users = currentUsers
+		}
+		_ = session.Notify(users, "System Update Ready", "Restart your computer whenever it suits you to start using the new version.", "normal")
 	}
 
 	var failures = []drv.CommandOutput{}

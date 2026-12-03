@@ -329,3 +329,61 @@ func TestUpdateErrorHintNotFound(t *testing.T) {
 		t.Fatalf("Expected no hint for unknown error, got: %s", hint)
 	}
 }
+
+func TestStagedID(t *testing.T) {
+	tests := []struct {
+		name   string
+		status string
+		want   string
+	}{
+		{"staged", `{"deployments":[{"staged":true,"checksum":"new"},{"staged":false,"booted":true,"checksum":"old"}]}`, "new"},
+		{"not staged", `{"deployments":[{"staged":false,"booted":true,"checksum":"old"}]}`, ""},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			updater := InitBaseConfig()
+			updater.Config.DryRun = false
+			updater.BinaryPath = writeFakeBinary(t, test.status, 0)
+
+			id, err := updater.StagedID()
+			if err != nil {
+				t.Fatalf("Expected no error, got: %v", err)
+			}
+			if id != test.want {
+				t.Fatalf("Expected staged ID %q, got %q", test.want, id)
+			}
+
+			staged, err := updater.Staged()
+			if err != nil {
+				t.Fatalf("Expected no error, got: %v", err)
+			}
+			if staged != (test.want != "") {
+				t.Fatalf("Staged() = %v does not match staged ID %q", staged, id)
+			}
+		})
+	}
+}
+
+func TestStagedIDError(t *testing.T) {
+	updater := InitBaseConfig()
+	updater.Config.DryRun = false
+	updater.BinaryPath = writeFakeBinary(t, "", 1)
+
+	if _, err := updater.StagedID(); err == nil {
+		t.Fatal("Expected error when the status command fails")
+	}
+	if staged, err := updater.Staged(); err == nil || staged {
+		t.Fatalf("Expected an error and staged=false, got staged=%v err=%v", staged, err)
+	}
+}
+
+func TestStagedIDDryRun(t *testing.T) {
+	updater := InitBaseConfig()
+	// Executing this fake binary would fail. A dry run must not execute it.
+	updater.BinaryPath = writeFakeBinary(t, "unexpected execution", 77)
+
+	if id, err := updater.StagedID(); err != nil || id != "" {
+		t.Fatalf("Expected no staged ID in dry-run, got %q, %v", id, err)
+	}
+}
