@@ -31,6 +31,7 @@ type bootcStatus struct {
 			Incompatible bool `json:"incompatible"`
 			Image        struct {
 				Timestamp string `json:"timestamp"`
+				Digest    string `json:"imageDigest"`
 			} `json:"image"`
 		}
 	} `json:"status"`
@@ -43,6 +44,8 @@ type SystemUpdateDriver interface {
 	Outdated() (bool, error)
 	Check() (bool, error)
 	Staged() (bool, error)
+	// StagedID identifies the staged deployment, it is empty if there is none
+	StagedID() (string, error)
 	Update(tracker *percent.Incrementer) (*[]CommandOutput, error)
 }
 
@@ -226,25 +229,34 @@ func (up SystemUpdater) Check() (bool, error) {
 }
 
 func (up SystemUpdater) Staged() (bool, error) {
+	id, err := up.StagedID()
+	if err != nil {
+		return false, err
+	}
+
+	staged := id != ""
+	up.Config.Logger.Debug("Executed staged deployment check", slog.Bool("staged", staged))
+	return staged, nil
+}
+
+func (up SystemUpdater) StagedID() (string, error) {
 	if up.Config.DryRun {
-		return false, nil
+		return "", nil
 	}
 
 	cmd := exec.Command(up.BinaryPath, "status", "--format=json")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return false, err
+		return "", err
 	}
 
 	var status bootcStatus
 	err = json.Unmarshal(out, &status)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 
-	staged := status.Status.Staged.Image.Timestamp != ""
-	up.Config.Logger.Debug("Executed staged deployment check", slog.Bool("staged", staged))
-	return staged, nil
+	return status.Status.Staged.Image.Digest, nil
 }
 
 func BootcCompatible(binaryPath string) bool {

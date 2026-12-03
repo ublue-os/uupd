@@ -24,6 +24,7 @@ type rpmOstreeStatus struct {
 		Meta      BaseCommitMeta `json:"base-commit-meta"`
 		Reference string         `json:"container-image-reference"`
 		Staged    bool           `json:"staged"`
+		Checksum  string         `json:"checksum"`
 	} `json:"deployments"`
 }
 
@@ -78,28 +79,33 @@ func (up RpmOstreeUpdater) Outdated() (bool, error) {
 }
 
 func (up RpmOstreeUpdater) Staged() (bool, error) {
+	id, err := up.StagedID()
+	return id != "", err
+}
+
+func (up RpmOstreeUpdater) StagedID() (string, error) {
 	if up.Config.DryRun {
-		return false, nil
+		return "", nil
 	}
 
 	cmd := exec.Command(up.BinaryPath, "status", "--json")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	var status rpmOstreeStatus
 	err = json.Unmarshal(out, &status)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 
 	for _, deployment := range status.Deployments {
 		if deployment.Staged {
-			return true, nil
+			return deployment.Checksum, nil
 		}
 	}
 
-	return false, nil
+	return "", nil
 }
 
 type updateErrorHint struct {
