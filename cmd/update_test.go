@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/ublue-os/uupd/drv/generic"
 	"github.com/ublue-os/uupd/pkg/percent"
@@ -300,5 +303,32 @@ func TestNewlyStaged(t *testing.T) {
 				t.Fatalf("Expected %v, got %v", test.want, got)
 			}
 		})
+	}
+}
+
+func TestStagedNotificationInterval(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notify-staged")
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+
+	if !stagedNotificationDue(now, path, 6) {
+		t.Fatal("first notification must be due")
+	}
+
+	recordStagedNotification(now, path)
+	if stagedNotificationDue(now.Add(5*time.Hour+59*time.Minute), path, 6) {
+		t.Fatal("notification must wait for the full interval")
+	}
+	if !stagedNotificationDue(now.Add(6*time.Hour), path, 6) {
+		t.Fatal("notification must be due after the interval")
+	}
+	if !stagedNotificationDue(now, path, 0) {
+		t.Fatal("zero interval must disable the limit")
+	}
+
+	if err := os.WriteFile(path, []byte("not a timestamp"), 0600); err != nil {
+		t.Fatalf("unable to write corrupt state: %v", err)
+	}
+	if !stagedNotificationDue(now, path, 6) {
+		t.Fatal("corrupt state must not block a notification")
 	}
 }

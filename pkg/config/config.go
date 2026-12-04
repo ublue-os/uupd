@@ -23,11 +23,12 @@ type Config struct {
 		} `mapstructure:"brew"`
 
 		System struct {
-			Disable         bool   `mapstructure:"disable"`
-			RpmOstreeBinary string `mapstructure:"rpm-ostree-binary"`
-			BootcBinary     string `mapstructure:"bootc-binary"`
-			SkopeoBinary    string `mapstructure:"skopeo-binary"`
-			NotifyStaged    bool   `mapstructure:"notify-staged"`
+			Disable                   bool   `mapstructure:"disable"`
+			RpmOstreeBinary           string `mapstructure:"rpm-ostree-binary"`
+			BootcBinary               string `mapstructure:"bootc-binary"`
+			SkopeoBinary              string `mapstructure:"skopeo-binary"`
+			NotifyStaged              bool   `mapstructure:"notify-staged"`
+			NotifyStagedIntervalHours int    `mapstructure:"notify-staged-interval-hours"`
 		} `mapstructure:"system"`
 
 		Distrobox struct {
@@ -71,6 +72,7 @@ func defaults() {
 	d("modules.system.bootc-binary", "/usr/bin/bootc")
 	d("modules.system.skopeo-binary", "/usr/bin/skopeo")
 	d("modules.system.notify-staged", false)
+	d("modules.system.notify-staged-interval-hours", 6)
 
 	d("modules.distrobox.disable", false)
 	d("modules.distrobox.binary-path", "/usr/bin/distrobox")
@@ -96,6 +98,7 @@ func defaults() {
 	_ = e("modules.system.rpm-ostree-binary", "UUPD_RPMOSTREE_BINARY")
 	_ = e("modules.system.skopeo-binary", "UUPD_SKOPEO_BINARY")
 	_ = e("modules.system.notify-staged", "UUPD_NOTIFY_STAGED")
+	_ = e("modules.system.notify-staged-interval-hours", "UUPD_NOTIFY_STAGED_INTERVAL_HOURS")
 	_ = e("modules.flatpak.binary-path", "UUPD_FLATPAK_BINARY")
 	_ = e("modules.distrobox.binary-path", "UUPD_DISTROBOX_BINARY")
 	_ = e("modules.fwupd.binary-path", "UUPD_FWUPD_BINARY")

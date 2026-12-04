@@ -24,6 +24,30 @@ import (
 	"github.com/ublue-os/uupd/pkg/session"
 )
 
+const stagedNotifyStatePath = "/run/uupd-notify-staged"
+
+func stagedNotificationDue(now time.Time, path string, intervalHours int) bool {
+	if intervalHours <= 0 {
+		return true
+	}
+
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		return true
+	}
+	last, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(contents)))
+	if err != nil {
+		return true
+	}
+	return !now.Before(last.Add(time.Duration(intervalHours) * time.Hour))
+}
+
+func recordStagedNotification(now time.Time, path string) {
+	if err := os.WriteFile(path, []byte(now.Format(time.RFC3339Nano)), 0600); err != nil {
+		slog.Warn("Failed recording staged notification time", slog.Any("error", err))
+	}
+}
+
 func runModule(
 	title string,
 	tracker *percent.Incrementer,
@@ -363,7 +387,7 @@ func Update(cmd *cobra.Command, args []string) error {
 	}
 
 	// Sent after all modules are done, so that nobody reboots in the middle of an update
-	if notifyStaged && newlyStaged(mainSystemDriver, stagedBefore) {
+	if notifyStaged && newlyStaged(mainSystemDriver, stagedBefore) && stagedNotificationDue(time.Now(), stagedNotifyStatePath, modules.System.NotifyStagedIntervalHours) {
 		// Users may have logged in while the update was running
 		if currentUsers, err := session.ListUsers(); err != nil {
 			slog.Warn("Failed to list users for the staged update notification", slog.Any("error", err))
@@ -371,6 +395,9 @@ func Update(cmd *cobra.Command, args []string) error {
 			users = currentUsers
 		}
 		_ = session.Notify(users, "System Update Ready", "Restart your computer whenever it suits you to start using the new version.", "normal")
+		if len(users) > 0 {
+			recordStagedNotification(time.Now(), stagedNotifyStatePath)
+		}
 	}
 
 	var failures = []drv.CommandOutput{}

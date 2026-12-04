@@ -135,3 +135,20 @@ func TestNotifyStagedDefaultAndEnv(t *testing.T) {
 		t.Fatal("UUPD_NOTIFY_STAGED did not enable the staged update notification")
 	}
 }
+
+func TestNotifyStagedIntervalDefaultAndEnv(t *testing.T) {
+	if err := config.InitConfig(config.DEFAULT_PATH); err != nil {
+		t.Fatalf("unable to init config: %v", err)
+	}
+	if config.Get().Modules.System.NotifyStagedIntervalHours != 6 {
+		t.Fatal("staged update notification interval must default to six hours")
+	}
+
+	t.Setenv("UUPD_NOTIFY_STAGED_INTERVAL_HOURS", "12")
+	if err := config.InitConfig(config.DEFAULT_PATH); err != nil {
+		t.Fatalf("unable to init config: %v", err)
+	}
+	if config.Get().Modules.System.NotifyStagedIntervalHours != 12 {
+		t.Fatal("UUPD_NOTIFY_STAGED_INTERVAL_HOURS did not change the interval")
+	}
+}
