@@ -7,6 +7,7 @@ import (
 	"os/user"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -34,7 +35,7 @@ var (
 	rootCmd = &cobra.Command{
 		Use:           "uupd",
 		Short:         "uupd (Universal Update) is the successor to ublue-update, built for bootc",
-		Version:       version,
+		Version:       versionWithRevision(version, buildRevision()),
 		PreRun:        assertRoot,
 		RunE:          Update,
 		SilenceErrors: true,
@@ -91,6 +92,29 @@ var (
 	fLogJson    bool
 	fConfigPath string
 )
+
+func buildRevision() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs.revision" {
+			return setting.Value
+		}
+	}
+	return ""
+}
+
+func versionWithRevision(version, revision string) string {
+	if version != "dev" || revision == "" {
+		return version
+	}
+	if len(revision) > 7 {
+		revision = revision[:7]
+	}
+	return version + "-" + revision
+}
 
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
