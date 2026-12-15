@@ -1,4 +1,4 @@
-ARG TEST_IMAGE="${TEST_IMAGE:-ghcr.io/ublue-os/base-main:41}"
+ARG TEST_IMAGE="${TEST_IMAGE:-ghcr.io/ublue-os/silverblue-main:latest}"
 ARG FEDORA_MAJOR_VERSION="${FEDORA_MAJOR_VERSION:-45}"
 
 FROM registry.fedoraproject.org/fedora:${FEDORA_MAJOR_VERSION} AS builder
@@ -25,7 +25,7 @@ RUN dnf install -y /tmp/rpms/uupd.rpm
 RUN useradd -G wheel podman && \
     echo -e "podman:1:999\npodman:1001:64535" > /etc/subuid && \
     echo -e "podman:1:999\npodman:1001:64535" > /etc/subgid && \
-    echo "podman:" | chpasswd
+    passwd -d podman
 
 ADD ./containers.conf /etc/containers/containers.conf
 ADD ./podman-containers.conf /home/podman/.config/containers/containers.conf
