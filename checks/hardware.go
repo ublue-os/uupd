@@ -3,6 +3,8 @@ package checks
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -125,6 +127,20 @@ func powerSaver(get propertyGetter) error {
 	return nil
 }
 
+func physicalBytesRecv() (uint64, error) {
+	stats, err := net.IOCounters(true)
+	if err != nil {
+		return 0, err
+	}
+	var sum uint64
+	for _, s := range stats {
+		if _, err := os.Stat(filepath.Join("/sys/class/net", s.Name, "device")); err == nil {
+			sum += s.BytesRecv
+		}
+	}
+	return sum, nil
+}
+
 func network_once(conn *dbus.Conn, max uint64) error {
 	nm := conn.Object("org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager")
 
@@ -161,19 +177,17 @@ func network_once(conn *dbus.Conn, max uint64) error {
 	}
 
 	// sample the network for 5 seconds
-	s, err := net.IOCounters(false)
+	current, err := physicalBytesRecv()
 	if err != nil {
 		return err
 	}
-	current := s[0].BytesRecv
 	var total uint64 = 0
 	for range 5 {
 		time.Sleep(time.Second)
-		s, err := net.IOCounters(false)
+		new, err := physicalBytesRecv()
 		if err != nil {
 			return err
 		}
-		new := s[0].BytesRecv
 		total += new - current
 		current = new
 	}
