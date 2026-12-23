@@ -12,6 +12,8 @@ import (
 
 const defaultNotificationUrgency = "normal"
 
+var warningLogger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+
 type Config struct {
 	Notifications struct {
 		Urgency string `mapstructure:"urgency"`
@@ -151,13 +153,13 @@ func ValidUrgency(urgency string) bool {
 }
 
 func notifyConfigWarning(message string) {
-	slog.Warn(message)
+	warningLogger.Warn(message)
 	if os.Geteuid() != 0 {
 		return
 	}
 	users, err := session.ListUsers()
 	if err != nil {
-		slog.Warn("Failed listing users for config warning notification", slog.Any("error", err))
+		warningLogger.Warn("Failed listing users for config warning notification", slog.Any("error", err))
 		return
 	}
 	_ = session.Notify(users, "uupd Configuration Warning", message, defaultNotificationUrgency)
