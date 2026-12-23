@@ -56,6 +56,12 @@ uupd --help
 The default configuration is installed at `/usr/lib/uupd/config.json`. To override it, create `/etc/uupd/config.json`; when present, that file takes precedence over the one in `/usr` and is preserved across upgrades.
 ```json
 {
+    "notifications": {
+        "urgency": "normal"
+    },
+    "updates": {
+        "pause-days": 0
+    },
     "checks": {
         "hardware": {
             "enable": true,
@@ -89,6 +95,16 @@ The default configuration is installed at `/usr/lib/uupd/config.json`. To overri
 ```
 
 ## Options
+
+### `notifications`
+
+- `notifications.urgency`: urgency of failed and stale update notifications (`low`, `normal`, or `critical`; `normal` by default, can also be set with `UUPD_NOTIFICATION_URGENCY`). An invalid value falls back to `normal` and sends a configuration warning notification. Malformed config files or unknown keys also fall back to defaults with a warning notification.
+
+### `updates`
+
+- `updates.pause-days`: pause automatic updates for this many days when first seen (`0` by default, can also be set with `UUPD_PAUSE_UPDATES_DAYS`). Outdated-image notifications keep running while paused. Manual `sudo uupd` runs are unaffected.
+
+Pause automatic updates from the command line with `sudo uupd pause --days 7`, and resume early with `sudo uupd unpause` (or `sudo uupd pause --days 0`). Without `--days`, `pause` uses `updates.pause-days` or defaults to 1 day.
 
 ### `modules`  
 

@@ -1,4 +1,10 @@
 {
+    "notifications": {
+        "urgency": "normal"
+    },
+    "updates": {
+        "pause-days": 0
+    },
     "checks": {
         "hardware": {
             "enable": true,
