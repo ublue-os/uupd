@@ -44,13 +44,13 @@ const (
 func (sb SortBy) Sort(trackers []*Tracker) {
 	switch sb {
 	case SortByIndex:
-		sort.Sort(sortByIndex(trackers))
+		sort.Stable(sortByIndex(trackers))
 	case SortByIndexDsc:
 		sort.Stable(sortByIndexDsc(trackers))
 	case SortByMessage:
-		sort.Sort(sortByMessage(trackers))
+		sort.Stable(sortByMessage(trackers))
 	case SortByMessageDsc:
-		sort.Sort(sortDsc{sortByMessage(trackers)})
+		sort.Stable(sortDsc{sortByMessage(trackers)})
 	case SortByPercent:
 		sort.Stable(sortByPercent(trackers))
 	case SortByPercentDsc:
