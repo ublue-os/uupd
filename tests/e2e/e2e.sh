@@ -223,7 +223,7 @@ run_upgrade() {
 }
 
 run_one() {
-	local image_name="$1" suite="$2"
+	image_name="$1" suite="$2"
 	BASE_IMAGE="${BASE_IMAGE:-${3:-}}"
 	if [[ -z "$BASE_IMAGE" ]]; then
 		BASE_IMAGE="$(image_ref "$image_name" || true)"

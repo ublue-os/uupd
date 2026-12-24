@@ -86,6 +86,24 @@ var (
 		SilenceUsage:  true,
 	}
 
+	pauseCmd = &cobra.Command{
+		Use:           "pause",
+		Short:         "Pause automatic updates for a number of days while keeping outdated notices",
+		PreRun:        assertRoot,
+		RunE:          Pause,
+		SilenceErrors: true,
+		SilenceUsage:  true,
+	}
+
+	unpauseCmd = &cobra.Command{
+		Use:           "unpause",
+		Short:         "Resume automatic updates",
+		PreRun:        assertRoot,
+		RunE:          Unpause,
+		SilenceErrors: true,
+		SilenceUsage:  true,
+	}
+
 	fLogFile    string
 	fLogLevel   string
 	fNoLogging  bool
@@ -169,6 +187,10 @@ func init() {
 	rootCmd.AddCommand(hardwareCheckCmd)
 	rootCmd.AddCommand(imageOutdatedCmd)
 	rootCmd.AddCommand(configDumpCmd)
+	rootCmd.AddCommand(pauseCmd)
+	rootCmd.AddCommand(unpauseCmd)
+
+	pauseCmd.Flags().Int("days", 0, "Number of days to pause automatic updates (0 resumes)")
 
 	// config flags
 	rootCmd.Flags().Bool("disable-module-system", false, "Disable the System module")
@@ -199,4 +221,5 @@ func init() {
 	isTerminal := term.IsTerminal(int(os.Stdout.Fd()))
 	rootCmd.Flags().Bool("disable-progress", !isTerminal, "Disable the GUI progress indicator, automatically disabled when loglevel is debug or in JSON")
 	rootCmd.Flags().Bool("apply", false, "Reboot if there's an update to the image")
+	rootCmd.Flags().Bool("automatic", false, "Honor the configured automatic update pause")
 }

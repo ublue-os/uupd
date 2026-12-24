@@ -8,6 +8,7 @@ StartLimitIntervalSec=600
 
 [Service]
 Type=oneshot
+Environment=UUPD_AUTOMATIC=1
 # DO NOT CHANGE ANYTHING BELOW UNLESS YOU KNOW WHAT YOU ARE DOING
 ExecStart=/usr/bin/uupd --log-level=debug --json
 # Restart on failure for edge cases like waking from suspend and wifi not connecting immediately
