@@ -155,7 +155,7 @@ func init() {
 	cobra.OnInitialize(
 		func() {
 			if err := initLogging(); err != nil {
-				fmt.Printf("failed to init logging: %v\n", err)
+				fmt.Fprintf(os.Stderr, "failed to init logging: %v\n", err)
 				os.Exit(1)
 			}
 			if err := config.InitConfig(fConfigPath); err != nil {
