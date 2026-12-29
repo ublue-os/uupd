@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -92,7 +93,11 @@ func (h *UserHandler) Handle(ctx context.Context, r slog.Record) error {
 	}
 	trimmedBytes := strings.TrimSpace(string(bytes))
 
-	fmt.Println(
+	out := os.Stdout
+	if r.Level >= slog.LevelError {
+		out = os.Stderr
+	}
+	_, err = fmt.Fprintln(out,
 		level,
 		colorize(white, r.Message),
 		colorize(darkGray,
@@ -104,7 +109,7 @@ func (h *UserHandler) Handle(ctx context.Context, r slog.Record) error {
 			}()),
 	)
 
-	return nil
+	return err
 }
 
 func (h *UserHandler) Enabled(ctx context.Context, level slog.Level) bool {
