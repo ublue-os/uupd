@@ -239,6 +239,38 @@ func TestUpdateSameFsVerityDigestIsNoOp(t *testing.T) {
 	}
 }
 
+func TestUpdateSameFsVerityDigestBootedIsNoOp(t *testing.T) {
+	updater := InitBaseConfig()
+	updater.Config.DryRun = false
+	updater.BinaryPath = writeFailingStderrBinary(t, "error: Upgrading composefs: Performing Upgrade Operation: Target image has the same fs-verity digest as the existing Some(Booted) deployment.")
+
+	output, err := updater.Update(nil)
+	if err != nil {
+		t.Fatalf("Expected no error, got: %v", err)
+	}
+	if output == nil || len(*output) != 1 || (*output)[0].Failure {
+		t.Fatalf("Expected a single non-failing output, got %v", output)
+	}
+}
+
+func TestUpdateSameFsVerityDigestRollbackIsReported(t *testing.T) {
+	for _, deployment := range []string{"Some(Rollback)", "None"} {
+		t.Run(deployment, func(t *testing.T) {
+			updater := InitBaseConfig()
+			updater.Config.DryRun = false
+			updater.BinaryPath = writeFailingStderrBinary(t, "error: Target image has the same fs-verity digest as the existing "+deployment+" deployment.")
+
+			output, err := updater.Update(nil)
+			if err == nil {
+				t.Fatal("Expected error for non staged or booted deployment")
+			}
+			if output == nil || len(*output) != 1 || !(*output)[0].Failure {
+				t.Fatalf("Expected a single failing output, got %v", output)
+			}
+		})
+	}
+}
+
 func TestUpdateOtherFailureIsReported(t *testing.T) {
 	updater := InitBaseConfig()
 	updater.Config.DryRun = false

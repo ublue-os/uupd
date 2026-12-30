@@ -19,7 +19,10 @@ import (
 	"github.com/ublue-os/uupd/pkg/percent"
 )
 
-const sameDigestMessage = "Target image has the same fs-verity digest as the existing"
+var sameDigestMessages = []string{
+	"Target image has the same fs-verity digest as the existing Some(Staged) deployment",
+	"Target image has the same fs-verity digest as the existing Some(Booted) deployment",
+}
 
 var noChangeMarkers = []string{"No changes in:", "No changes in staged image:"}
 
@@ -141,7 +144,7 @@ func (up SystemUpdater) Update(tracker *percent.Incrementer) (*[]CommandOutput, 
 	go bootcScan(scanner, tracker, up.Config.Logger, slog.LevelDebug)
 	err = cmd.Wait()
 
-	if err != nil && strings.Contains(errb.String(), sameDigestMessage) {
+	if err != nil && containsAny(errb.String(), sameDigestMessages) {
 		up.Config.Logger.Debug("Target image matches the existing deployment, nothing to update", slog.String("output", errb.String()))
 		err = nil
 	}
@@ -232,15 +235,18 @@ func (up SystemUpdater) Check() (bool, error) {
 		return true, err
 	}
 
-	updateNecessary := true
-	for _, marker := range noChangeMarkers {
-		if strings.Contains(string(out), marker) {
-			updateNecessary = false
-			break
-		}
-	}
+	updateNecessary := !containsAny(string(out), noChangeMarkers)
 	up.Config.Logger.Debug("Executed update check", slog.String("output", string(out)), slog.Bool("update", updateNecessary))
 	return updateNecessary, nil
+}
+
+func containsAny(text string, substrings []string) bool {
+	for _, substring := range substrings {
+		if strings.Contains(text, substring) {
+			return true
+		}
+	}
+	return false
 }
 
 func (up SystemUpdater) Staged() (bool, error) {
