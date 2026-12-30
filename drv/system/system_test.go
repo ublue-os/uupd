@@ -188,3 +188,99 @@ func TestStagedIDDryRun(t *testing.T) {
 		t.Fatalf("Expected no staged ID in dry-run, got %q, %v", id, err)
 	}
 }
+
+func TestCheckNoChangesInStagedImage(t *testing.T) {
+	binary := writeFakeBinary(t, "No changes in staged image: docker://localhost/test", 0)
+	updater := InitBaseConfig()
+	updater.Config.DryRun = false
+	updater.BinaryPath = binary
+
+	updateAvailable, err := updater.Check()
+	if err != nil {
+		t.Fatalf("Expected no error, got: %v", err)
+	}
+	if updateAvailable {
+		t.Fatalf("Expected no updates, got updateAvailable=true")
+	}
+}
+
+func writeFailingStderrBinary(t *testing.T, message string) string {
+	t.Helper()
+	f, err := os.CreateTemp("", "fake-binary-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(f.Name()) })
+
+	script := fmt.Sprintf("#!/bin/sh\ncat >&2 <<'EOF'\n%s\nEOF\nexit 1\n", message)
+	if _, err := f.WriteString(script); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(f.Name(), 0755); err != nil {
+		t.Fatal(err)
+	}
+	return f.Name()
+}
+
+func TestUpdateSameFsVerityDigestIsNoOp(t *testing.T) {
+	updater := InitBaseConfig()
+	updater.Config.DryRun = false
+	updater.BinaryPath = writeFailingStderrBinary(t, "error: Upgrading composefs: Performing Upgrade Operation: Target image has the same fs-verity digest as the existing Some(Staged) deployment.")
+
+	output, err := updater.Update(nil)
+	if err != nil {
+		t.Fatalf("Expected no error, got: %v", err)
+	}
+	if output == nil || len(*output) != 1 || (*output)[0].Failure {
+		t.Fatalf("Expected a single non-failing output, got %v", output)
+	}
+}
+
+func TestUpdateSameFsVerityDigestBootedIsNoOp(t *testing.T) {
+	updater := InitBaseConfig()
+	updater.Config.DryRun = false
+	updater.BinaryPath = writeFailingStderrBinary(t, "error: Upgrading composefs: Performing Upgrade Operation: Target image has the same fs-verity digest as the existing Some(Booted) deployment.")
+
+	output, err := updater.Update(nil)
+	if err != nil {
+		t.Fatalf("Expected no error, got: %v", err)
+	}
+	if output == nil || len(*output) != 1 || (*output)[0].Failure {
+		t.Fatalf("Expected a single non-failing output, got %v", output)
+	}
+}
+
+func TestUpdateSameFsVerityDigestRollbackIsReported(t *testing.T) {
+	for _, deployment := range []string{"Some(Rollback)", "None"} {
+		t.Run(deployment, func(t *testing.T) {
+			updater := InitBaseConfig()
+			updater.Config.DryRun = false
+			updater.BinaryPath = writeFailingStderrBinary(t, "error: Target image has the same fs-verity digest as the existing "+deployment+" deployment.")
+
+			output, err := updater.Update(nil)
+			if err == nil {
+				t.Fatal("Expected error for non staged or booted deployment")
+			}
+			if output == nil || len(*output) != 1 || !(*output)[0].Failure {
+				t.Fatalf("Expected a single failing output, got %v", output)
+			}
+		})
+	}
+}
+
+func TestUpdateOtherFailureIsReported(t *testing.T) {
+	updater := InitBaseConfig()
+	updater.Config.DryRun = false
+	updater.BinaryPath = writeFailingStderrBinary(t, "error: something else broke")
+
+	output, err := updater.Update(nil)
+	if err == nil {
+		t.Fatal("Expected error for unrelated bootc failure")
+	}
+	if output == nil || len(*output) != 1 || !(*output)[0].Failure {
+		t.Fatalf("Expected a single failing output, got %v", output)
+	}
+}
