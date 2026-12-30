@@ -19,6 +19,10 @@ import (
 	"github.com/ublue-os/uupd/pkg/percent"
 )
 
+const sameDigestMessage = "Target image has the same fs-verity digest as the existing"
+
+var noChangeMarkers = []string{"No changes in:", "No changes in staged image:"}
+
 type bootcStatus struct {
 	Status struct {
 		Booted struct {
@@ -137,6 +141,11 @@ func (up SystemUpdater) Update(tracker *percent.Incrementer) (*[]CommandOutput, 
 	go bootcScan(scanner, tracker, up.Config.Logger, slog.LevelDebug)
 	err = cmd.Wait()
 
+	if err != nil && strings.Contains(errb.String(), sameDigestMessage) {
+		up.Config.Logger.Debug("Target image matches the existing deployment, nothing to update", slog.String("output", errb.String()))
+		err = nil
+	}
+
 	tmpout := CommandOutput{}.New(errb.Bytes(), err)
 	tmpout.Failure = err != nil
 	tmpout.Context = "System Update"
@@ -223,7 +232,13 @@ func (up SystemUpdater) Check() (bool, error) {
 		return true, err
 	}
 
-	updateNecessary := !strings.Contains(string(out), "No changes in:")
+	updateNecessary := true
+	for _, marker := range noChangeMarkers {
+		if strings.Contains(string(out), marker) {
+			updateNecessary = false
+			break
+		}
+	}
 	up.Config.Logger.Debug("Executed update check", slog.String("output", string(out)), slog.Bool("update", updateNecessary))
 	return updateNecessary, nil
 }
