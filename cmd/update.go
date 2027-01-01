@@ -167,6 +167,19 @@ func Update(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
+	automatic, err := cmd.Flags().GetBool("automatic")
+	if err != nil {
+		slog.Error("Failed to get automatic flag", "error", err)
+		return err
+	}
+	paused := false
+	if automatic || os.Getenv("UUPD_AUTOMATIC") == "1" {
+		paused = automaticPause(time.Now(), conf.Updates.PauseDays)
+		if paused {
+			slog.Info("Automatic updates are paused, skipping update modules")
+		}
+	}
+
 	releaseSuspendInhibit, err := session.InhibitSuspend()
 	if releaseSuspendInhibit != nil {
 		defer releaseSuspendInhibit()
@@ -206,12 +219,12 @@ func Update(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	disableModuleSystem := modules.System.Disable
-	disableModuleFlatpak := modules.Flatpak.Disable
-	disableModuleBrew := modules.Brew.Disable
-	disableModuleDistrobox := modules.Distrobox.Disable
+	disableModuleSystem := modules.System.Disable || paused
+	disableModuleFlatpak := modules.Flatpak.Disable || paused
+	disableModuleBrew := modules.Brew.Disable || paused
+	disableModuleDistrobox := modules.Distrobox.Disable || paused
 
-	if hwCheck {
+	if hwCheck && !paused {
 		// Avoid failing on wake from suspend before DNS/network is ready.
 		if !force {
 			slog.Info("Waiting for network connectivity")
@@ -272,6 +285,7 @@ func Update(cmd *cobra.Command, args []string) error {
 		slog.Debug("Firmware driver failed to initialize", slog.Any("error", err))
 	}
 	firmwareUpdater.SetUsers(users)
+	firmwareUpdater.Config.Enabled = firmwareUpdater.Config.Enabled && !paused
 
 	mainSystemDriver, mainSystemDriverConfig, _, _ := system.InitializeSystemDriver(*initConfiguration)
 
@@ -315,7 +329,7 @@ func Update(cmd *cobra.Command, args []string) error {
 	}
 	if systemOutdated {
 		const OUTDATED_WARNING = "There hasn't been an update in over a month. Consider rebooting or running updates manually"
-		err := session.Notify(users, "System Warning", OUTDATED_WARNING, "critical")
+		err := session.Notify(users, "System Warning", OUTDATED_WARNING, conf.Notifications.Urgency)
 		if err != nil {
 			slog.Error("Failed showing warning notification")
 		}
@@ -415,7 +429,7 @@ func Update(cmd *cobra.Command, args []string) error {
 		for _, output := range failures {
 			logModuleFailure(output)
 		}
-		_ = session.Notify(users, "Some System Updates Failed", fmt.Sprintf("Systems Failed: %s", strings.Join(contexts, ", ")), "critical")
+		_ = session.Notify(users, "Some System Updates Failed", fmt.Sprintf("Systems Failed: %s", strings.Join(contexts, ", ")), conf.Notifications.Urgency)
 
 		slog.Error("Updates finished with errors!")
 		return fmt.Errorf("%d update module(s) failed: %s", len(failures), strings.Join(contexts, ", "))

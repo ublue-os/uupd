@@ -189,7 +189,20 @@ EOF
 		fail "config file did not disable hardware checks"
 	json_field /tmp/e2e-dump-a.json modules.system.bootc-binary /usr/bin/bootc >/dev/null ||
 		fail "config-dump did not include the default bootc binary"
+	json_field /tmp/e2e-dump-a.json notifications.urgency normal >/dev/null ||
+		fail "config-dump did not default notification urgency to normal"
+	json_field /tmp/e2e-dump-a.json updates.pause-days 0 >/dev/null ||
+		fail "config-dump did not default pause-days to 0"
 	pass "config file values and defaults are reflected in config-dump"
+
+	printf '{"notifications": {"urgency": "urgent"}, "updates": {"pause-days": 2}}\n' >/tmp/e2e-config-urgency.json
+	uupd --config /tmp/e2e-config-urgency.json config-dump >/tmp/e2e-dump-urgency.json ||
+		fail "config-dump with an invalid urgency failed"
+	json_field /tmp/e2e-dump-urgency.json notifications.urgency normal >/dev/null ||
+		fail "invalid urgency did not fall back to normal"
+	json_field /tmp/e2e-dump-urgency.json updates.pause-days 2 >/dev/null ||
+		fail "config file did not set pause-days"
+	pass "invalid notification urgency falls back to normal"
 
 	UUPD_BOOTC_BINARY="$FAKE_BOOTC" uupd --config /tmp/e2e-config-a.json config-dump >/tmp/e2e-dump-env.json ||
 		fail "config-dump with an environment override failed"
@@ -200,11 +213,16 @@ EOF
 	expect_fail "config-dump rejects a missing config file" \
 		uupd --config /tmp/e2e-does-not-exist.json config-dump
 	printf '{"modules":' >/tmp/e2e-config-malformed.json
-	expect_fail "config-dump rejects malformed JSON" \
-		uupd --config /tmp/e2e-config-malformed.json config-dump
+	uupd --config /tmp/e2e-config-malformed.json config-dump >/tmp/e2e-dump-malformed.json ||
+		fail "config-dump did not fall back on malformed JSON"
+	json_field /tmp/e2e-dump-malformed.json notifications.urgency normal >/dev/null ||
+		fail "malformed JSON did not fall back to defaults"
 	printf '{"bogus": true}\n' >/tmp/e2e-config-unknown.json
-	expect_fail "config-dump rejects unknown keys" \
-		uupd --config /tmp/e2e-config-unknown.json config-dump
+	uupd --config /tmp/e2e-config-unknown.json config-dump >/tmp/e2e-dump-unknown.json ||
+		fail "config-dump did not fall back on unknown keys"
+	json_field /tmp/e2e-dump-unknown.json notifications.urgency normal >/dev/null ||
+		fail "unknown keys did not fall back to defaults"
+	pass "invalid config falls back to defaults"
 }
 
 fake_bootc_checks() {

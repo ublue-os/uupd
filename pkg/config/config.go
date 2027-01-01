@@ -2,12 +2,27 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/spf13/viper"
+	"github.com/ublue-os/uupd/pkg/session"
 )
 
+const defaultNotificationUrgency = "normal"
+
+var warningLogger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+
 type Config struct {
+	Notifications struct {
+		Urgency string `mapstructure:"urgency"`
+	} `mapstructure:"notifications"`
+
+	Updates struct {
+		PauseDays int `mapstructure:"pause-days"`
+	} `mapstructure:"updates"`
+
 	Modules struct {
 		Flatpak struct {
 			Disable    bool   `mapstructure:"disable"`
@@ -61,6 +76,12 @@ var conf Config
 func defaults() {
 	d := viper.SetDefault
 	e := viper.BindEnv
+
+	d("notifications.urgency", defaultNotificationUrgency)
+	d("updates.pause-days", 0)
+
+	_ = e("notifications.urgency", "UUPD_NOTIFICATION_URGENCY")
+	_ = e("updates.pause-days", "UUPD_PAUSE_UPDATES_DAYS")
 
 	d("modules.flatpak.disable", false)
 	d("modules.flatpak.binary-path", "/usr/bin/flatpak")
@@ -122,54 +143,82 @@ func defaults() {
 	_ = e("modules.brew.path", "HOMEBREW_PATH")
 }
 
+func ValidUrgency(urgency string) bool {
+	switch urgency {
+	case "low", "normal", "critical":
+		return true
+	default:
+		return false
+	}
+}
+
+func notifyConfigWarning(message string) {
+	warningLogger.Warn(message)
+	if os.Geteuid() != 0 {
+		return
+	}
+	users, err := session.ListUsers()
+	if err != nil {
+		warningLogger.Warn("Failed listing users for config warning notification", slog.Any("error", err))
+		return
+	}
+	_ = session.Notify(users, "uupd Configuration Warning", message, defaultNotificationUrgency)
+}
+
+func validateUrgency() {
+	urgency := conf.Notifications.Urgency
+	if ValidUrgency(urgency) {
+		return
+	}
+	conf.Notifications.Urgency = defaultNotificationUrgency
+	notifyConfigWarning(fmt.Sprintf("Invalid notification urgency %q in uupd config; falling back to \"normal\".", urgency))
+}
+
+func fallbackToDefaults(err error) {
+	notifyConfigWarning(fmt.Sprintf("Failed loading uupd config, falling back to defaults: %v", err))
+	viper.SetConfigType("json")
+	_ = viper.ReadConfig(strings.NewReader("{}"))
+	conf = Config{}
+}
+
 func InitConfig(p string) error {
+	readConfig := false
 
 	// If user explicitly provided a config path (not the default), use it first
 	// Otherwise fall back to /etc -> /usr -> default
 	if p != DEFAULT_PATH {
-		// Explicit path provided - check if it exists
 		if _, err := os.Stat(p); err != nil {
 			return fmt.Errorf("Bad config file path: %s", p)
 		}
 		viper.SetConfigFile(p)
-		defaults()
-
-		if err := viper.ReadInConfig(); err != nil {
-			return fmt.Errorf("failed to read config: %w", err)
-		}
-
-		if err := viper.UnmarshalExact(&conf); err != nil {
-			return fmt.Errorf("Failed to unmarshal config: %v", err)
-		}
-
-		return nil
-	}
-
-	// Default path: check /etc first, then /usr. A missing config file is
-	// not an error; built-in defaults and environment variables are used.
-	paths := []string{DEFAULT_PATH, USR_PATH}
-	configFile := ""
-
-	for _, path := range paths {
-		if _, err := os.Stat(path); err == nil {
-			configFile = path
-			break
+		readConfig = true
+	} else {
+		// Default path: check /etc first, then /usr. A missing config file is
+		// not an error; built-in defaults and environment variables are used.
+		for _, path := range []string{DEFAULT_PATH, USR_PATH} {
+			if _, err := os.Stat(path); err == nil {
+				viper.SetConfigFile(path)
+				readConfig = true
+				break
+			}
 		}
 	}
 
 	defaults()
 
-	if configFile != "" {
-		viper.SetConfigFile(configFile)
-
+	if readConfig {
 		if err := viper.ReadInConfig(); err != nil {
-			return fmt.Errorf("failed to read config: %w", err)
+			fallbackToDefaults(err)
 		}
 	}
 
 	if err := viper.UnmarshalExact(&conf); err != nil {
-		return fmt.Errorf("Failed to unmarshal config: %v", err)
+		fallbackToDefaults(err)
+		if err := viper.UnmarshalExact(&conf); err != nil {
+			return fmt.Errorf("Failed to unmarshal config: %v", err)
+		}
 	}
+	validateUrgency()
 
 	return nil
 }

@@ -106,10 +106,27 @@ func TestConfigInvalidConfig(t *testing.T) {
 		t.Fatalf("unable to write file: %s, %v", path, err)
 	}
 
-	if err := config.InitConfig(path); err == nil {
-		t.Fatalf("bad config went through")
+	if err := config.InitConfig(path); err != nil {
+		t.Fatalf("malformed config should fall back to defaults: %v", err)
+	}
+	if config.Get().Modules.Flatpak.Disable {
+		t.Fatal("malformed config did not fall back to defaults")
+	}
+	if config.Get().Notifications.Urgency != "normal" {
+		t.Fatal("malformed config did not fall back to normal urgency")
 	}
 }
+
+func TestConfigUnknownKeysFallsBackToDefaults(t *testing.T) {
+	path := writeTestConfig(t, `{"bogus": true, "notifications": {"urgency": "critical"}}`)
+	if err := config.InitConfig(path); err != nil {
+		t.Fatalf("unknown keys should fall back to defaults: %v", err)
+	}
+	if config.Get().Notifications.Urgency != "normal" {
+		t.Fatalf("unknown keys did not fall back to default urgency, got %q", config.Get().Notifications.Urgency)
+	}
+}
+
 func TestConfigInvalidConfigPath(t *testing.T) {
 	tempDir := t.TempDir()
 	path := filepath.Join(tempDir, "bogus.json")
@@ -150,5 +167,69 @@ func TestNotifyStagedIntervalDefaultAndEnv(t *testing.T) {
 	}
 	if config.Get().Modules.System.NotifyStagedIntervalHours != 12 {
 		t.Fatal("UUPD_NOTIFY_STAGED_INTERVAL_HOURS did not change the interval")
+	}
+}
+
+func writeTestConfig(t *testing.T, contents string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+		t.Fatalf("unable to write test config: %v", err)
+	}
+	return path
+}
+
+func TestNotificationUrgencyDefaultAndEnv(t *testing.T) {
+	path := writeTestConfig(t, `{}`)
+	if err := config.InitConfig(path); err != nil {
+		t.Fatalf("unable to init config: %v", err)
+	}
+	if config.Get().Notifications.Urgency != "normal" {
+		t.Fatalf("expected normal default urgency, got %q", config.Get().Notifications.Urgency)
+	}
+
+	t.Setenv("UUPD_NOTIFICATION_URGENCY", "low")
+	if err := config.InitConfig(path); err != nil {
+		t.Fatalf("unable to init config: %v", err)
+	}
+	if config.Get().Notifications.Urgency != "low" {
+		t.Fatalf("UUPD_NOTIFICATION_URGENCY did not override urgency: %q", config.Get().Notifications.Urgency)
+	}
+}
+
+func TestNotificationUrgencyInvalidFallsBackToNormal(t *testing.T) {
+	path := writeTestConfig(t, `{"notifications": {"urgency": "urgent"}}`)
+	if err := config.InitConfig(path); err != nil {
+		t.Fatalf("invalid urgency must not fail config load: %v", err)
+	}
+	if config.Get().Notifications.Urgency != "normal" {
+		t.Fatalf("expected fallback to normal, got %q", config.Get().Notifications.Urgency)
+	}
+}
+
+func TestPauseDaysDefaultAndEnv(t *testing.T) {
+	path := writeTestConfig(t, `{}`)
+	if err := config.InitConfig(path); err != nil {
+		t.Fatalf("unable to init config: %v", err)
+	}
+	if config.Get().Updates.PauseDays != 0 {
+		t.Fatalf("expected pause days to default to 0, got %d", config.Get().Updates.PauseDays)
+	}
+
+	t.Setenv("UUPD_PAUSE_UPDATES_DAYS", "5")
+	if err := config.InitConfig(path); err != nil {
+		t.Fatalf("unable to init config: %v", err)
+	}
+	if config.Get().Updates.PauseDays != 5 {
+		t.Fatalf("UUPD_PAUSE_UPDATES_DAYS did not override pause days: %d", config.Get().Updates.PauseDays)
+	}
+
+	t.Setenv("UUPD_PAUSE_UPDATES_DAYS", "")
+	path = writeTestConfig(t, `{"updates": {"pause-days": 3}}`)
+	if err := config.InitConfig(path); err != nil {
+		t.Fatalf("unable to init config: %v", err)
+	}
+	if config.Get().Updates.PauseDays != 3 {
+		t.Fatalf("config file did not set pause days: %d", config.Get().Updates.PauseDays)
 	}
 }
